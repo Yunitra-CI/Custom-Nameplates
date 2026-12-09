@@ -17,6 +17,8 @@
 
 package net.momirealms.customnameplates.api;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.netty.channel.Channel;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
@@ -37,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -44,6 +47,10 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * Player instance adapted by CustomNameplates
  */
 public abstract class AbstractCNPlayer<P> implements CNPlayer {
+    private static final Cache<String, Boolean> RECENT_REQUIREMENT_WARNINGS = Caffeine.newBuilder()
+            .expireAfterWrite(1, TimeUnit.MINUTES)
+            .build();
+
     /**
      * The CustomNameplates plugin
      */
@@ -73,9 +80,9 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
 
     // these maps might be visited by other threads through PlaceholderAPI
     private final Map<Integer, TimeStampData<String>> cachedValues = new ConcurrentHashMap<>(128);
-    private final Map<Integer, WeakHashMap<CNPlayer, TimeStampData<String>>> cachedRelationalValues = new ConcurrentHashMap<>(128);
+    private final Map<Integer, Map<CNPlayer, TimeStampData<String>>> cachedRelationalValues = new ConcurrentHashMap<>(128);
     private final Map<Integer, TimeStampData<Boolean>> cachedRequirements = new ConcurrentHashMap<>(32);
-    private final Map<Integer, WeakHashMap<CNPlayer, TimeStampData<Boolean>>> cachedRelationalRequirements = new ConcurrentHashMap<>(32);
+    private final Map<Integer, Map<CNPlayer, TimeStampData<Boolean>>> cachedRelationalRequirements = new ConcurrentHashMap<>(32);
 
     private final Set<Feature> activeFeatures = new CopyOnWriteArraySet<>();
     private final Map<Placeholder, Set<Feature>> placeholder2Features = new ConcurrentHashMap<>();
@@ -335,7 +342,7 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
 
     @Override
     public void setRelationalValue(RelationalPlaceholder placeholder, CNPlayer another, TimeStampData<String> value) {
-        WeakHashMap<CNPlayer, TimeStampData<String>> map = cachedRelationalValues.computeIfAbsent(placeholder.countId(), k -> new WeakHashMap<>());
+        Map<CNPlayer, TimeStampData<String>> map = cachedRelationalValues.computeIfAbsent(placeholder.countId(), k -> Collections.synchronizedMap(new WeakHashMap<>()));
         map.put(another, value);
     }
 
@@ -416,7 +423,7 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
     @Nullable
     @Override
     public TimeStampData<String> getRawRelationalValue(RelationalPlaceholder placeholder, CNPlayer another) {
-        WeakHashMap<CNPlayer, TimeStampData<String>> map = cachedRelationalValues.get(placeholder.countId());
+        Map<CNPlayer, TimeStampData<String>> map = cachedRelationalValues.get(placeholder.countId());
         if (map == null) {
             return null;
         }
@@ -443,12 +450,7 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
                         return false;
                     }
                 } else {
-                    boolean satisfied;
-                    try {
-                        satisfied = requirement.isSatisfied(this, this);
-                    } catch (Exception e) {
-                        satisfied = false;
-                    }
+                    boolean satisfied = evaluateRequirement(requirement, this);
                     data.updateTicks(false);
                     data.data(satisfied);
                     if (!satisfied) {
@@ -456,12 +458,7 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
                     }
                 }
             } else {
-                boolean satisfied;
-                try {
-                    satisfied = requirement.isSatisfied(this, this);
-                } catch (Exception e) {
-                    satisfied = false;
-                }
+                boolean satisfied = evaluateRequirement(requirement, this);
                 data = new TimeStampData<>(satisfied, currentTicks, true);
                 cachedRequirements.put(requirement.countId(), data);
                 if (!satisfied) {
@@ -476,7 +473,7 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
     public boolean isMet(CNPlayer another, Requirement[] requirements) {
         int currentTicks = MainTask.getTicks();
         for (Requirement requirement : requirements) {
-            WeakHashMap<CNPlayer, TimeStampData<Boolean>> innerMap = cachedRelationalRequirements.computeIfAbsent(requirement.countId(), k -> new WeakHashMap<>());
+            Map<CNPlayer, TimeStampData<Boolean>> innerMap = cachedRelationalRequirements.computeIfAbsent(requirement.countId(), k -> Collections.synchronizedMap(new WeakHashMap<>()));
             TimeStampData<Boolean> data = innerMap.get(another);
             if (data != null) {
                 if (data.ticks() + requirement.refreshInterval() > currentTicks) {
@@ -484,12 +481,7 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
                         return false;
                     }
                 } else {
-                    boolean satisfied;
-                    try {
-                        satisfied = requirement.isSatisfied(this, another);
-                    } catch (Exception e) {
-                        satisfied = false;
-                    }
+                    boolean satisfied = evaluateRequirement(requirement, another);
                     data.updateTicks(false);
                     data.data(satisfied);
                     if (!satisfied) {
@@ -497,12 +489,7 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
                     }
                 }
             } else {
-                boolean satisfied;
-                try {
-                    satisfied = requirement.isSatisfied(this, another);
-                } catch (Exception e) {
-                    satisfied = false;
-                }
+                boolean satisfied = evaluateRequirement(requirement, another);
                 data = new TimeStampData<>(satisfied, currentTicks, true);
                 innerMap.put(another, data);
                 if (!satisfied) {
@@ -511,6 +498,19 @@ public abstract class AbstractCNPlayer<P> implements CNPlayer {
             }
         }
         return true;
+    }
+
+    private boolean evaluateRequirement(Requirement requirement, CNPlayer another) {
+        try {
+            return requirement.isSatisfied(this, another);
+        } catch (Exception e) {
+            String type = requirement.type();
+            if (RECENT_REQUIREMENT_WARNINGS.asMap().putIfAbsent(type, true) == null) {
+                String participants = another == this ? name() : name() + " and " + (another == null ? "<none>" : another.name());
+                plugin.getPluginLogger().warn("Failed to evaluate requirement '" + type + "' for " + participants + ". Treating it as unmet. Further warnings for this type are suppressed for 60 seconds.", e);
+            }
+            return false;
+        }
     }
 
     @Override
