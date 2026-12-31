@@ -282,7 +282,7 @@ public class BubbleTag extends AbstractTag {
 
     @Override
     public Vector3 translation(CNPlayer viewer) {
-        return new Vector3(0, manager.verticalOffset() + maxY(viewer), 0);
+        return new Vector3(0, manager.verticalOffset() + bubbleConfig.verticalOffset() + maxY(viewer), 0);
     }
 
     @Override

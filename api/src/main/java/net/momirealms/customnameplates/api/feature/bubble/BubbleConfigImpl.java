@@ -39,6 +39,7 @@ public class BubbleConfigImpl implements BubbleConfig {
     private final PreParsedDynamicText textSuffix;
     private final String displayName;
     private final Vector3 scale;
+    private final double verticalOffset;
     private final boolean hasShadow;
     private final Billboard billboard;
     private final boolean affectedByScaling;
@@ -61,6 +62,10 @@ public class BubbleConfigImpl implements BubbleConfig {
      * @param affectedByScaling if the bubble is affected by scaling
      */
     public BubbleConfigImpl(String id, String commandSuggestion, String displayName, int backgroundColor, int lineWidth, int maxLines, Bubble[] bubbles, String textPrefix, String textSuffix, Vector3 scale, boolean hasShadow, Billboard billboard, boolean affectedByScaling) {
+        this(id, commandSuggestion, displayName, backgroundColor, lineWidth, maxLines, bubbles, textPrefix, textSuffix, scale, hasShadow, billboard, affectedByScaling, 0.0);
+    }
+
+    private BubbleConfigImpl(String id, String commandSuggestion, String displayName, int backgroundColor, int lineWidth, int maxLines, Bubble[] bubbles, String textPrefix, String textSuffix, Vector3 scale, boolean hasShadow, Billboard billboard, boolean affectedByScaling, double verticalOffset) {
         this.backgroundColor = backgroundColor;
         this.lineWidth = lineWidth;
         this.maxLines = maxLines;
@@ -71,6 +76,7 @@ public class BubbleConfigImpl implements BubbleConfig {
         this.textSuffix = new PreParsedDynamicText(requireNonNull(textSuffix), true);
         this.displayName = requireNonNull(displayName);
         this.scale = requireNonNull(scale);
+        this.verticalOffset = verticalOffset;
         this.hasShadow = hasShadow;
         this.billboard = billboard;
         this.affectedByScaling = affectedByScaling;
@@ -127,6 +133,11 @@ public class BubbleConfigImpl implements BubbleConfig {
     }
 
     @Override
+    public double verticalOffset() {
+        return verticalOffset;
+    }
+
+    @Override
     public boolean hasShadow() {
         return hasShadow;
     }
@@ -155,6 +166,7 @@ public class BubbleConfigImpl implements BubbleConfig {
         private String commandSuggestion;
         private String displayName;
         private Vector3 scale;
+        private double verticalOffset;
         private boolean hasShadow;
         private Billboard billboard;
         private boolean affectedByScaling = true;
@@ -220,6 +232,12 @@ public class BubbleConfigImpl implements BubbleConfig {
         }
 
         @Override
+        public Builder verticalOffset(double verticalOffset) {
+            this.verticalOffset = verticalOffset;
+            return this;
+        }
+
+        @Override
         public Builder hasShadow(boolean hasShadow) {
             this.hasShadow = hasShadow;
             return this;
@@ -239,7 +257,7 @@ public class BubbleConfigImpl implements BubbleConfig {
 
         @Override
         public BubbleConfig build() {
-            return new BubbleConfigImpl(id, Optional.ofNullable(this.commandSuggestion).orElse(id), displayName, backgroundColor, lineWidth, maxLines, bubbles, textPrefix, textSuffix, scale, hasShadow, billboard, affectedByScaling);
+            return new BubbleConfigImpl(id, Optional.ofNullable(this.commandSuggestion).orElse(id), displayName, backgroundColor, lineWidth, maxLines, bubbles, textPrefix, textSuffix, scale, hasShadow, billboard, affectedByScaling, verticalOffset);
         }
     }
 }

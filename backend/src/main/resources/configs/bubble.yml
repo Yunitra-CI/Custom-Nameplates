@@ -24,6 +24,8 @@ disappear-duration: 2
 bubble-settings:
   chat:
     display-name: "White Bubbles"
+    # Added to the global y-offset in blocks. Positive moves up, negative moves down.
+    y-offset: 0.0
     max-lines: 3
     lines:
       1: chat_1

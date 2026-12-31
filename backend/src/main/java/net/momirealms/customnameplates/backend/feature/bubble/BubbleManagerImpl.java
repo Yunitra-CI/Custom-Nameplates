@@ -264,6 +264,7 @@ public class BubbleManagerImpl implements BubbleManager, ChatListener {
                             .textPrefix(inner.getString("text-prefix", "").replace("{namespace}", ConfigManager.namespace()))
                             .textSuffix(inner.getString("text-suffix", ""))
                             .scale(ConfigUtils.vector3(inner.getString("scale", "1,1,1")))
+                            .verticalOffset(inner.getDouble("y-offset", 0.0))
                             .hasShadow(inner.getBoolean("has-shadow", false))
                             .billboard(inner.getEnum("billboard", Billboard.class, Billboard.CENTER))
                             .affectedByScaling(inner.getBoolean("affected-by-scale-attribute", true))
