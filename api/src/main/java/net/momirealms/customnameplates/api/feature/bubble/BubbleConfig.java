@@ -113,6 +113,13 @@ public interface BubbleConfig {
     Vector3 scale();
 
     /**
+     * @return the vertical offset added to {@link BubbleManager#verticalOffset()} for this style
+     */
+    default double verticalOffset() {
+        return 0.0;
+    }
+
+    /**
      * Checks if the bubble is affected by scaling.
      *
      * @return true if affected by scaling, false otherwise
@@ -212,6 +219,14 @@ public interface BubbleConfig {
          * @return the builder instance
          */
         Builder scale(Vector3 scale);
+
+        /**
+         * Sets the vertical offset added to the global bubble offset.
+         *
+         * @param verticalOffset the offset in blocks, positive upwards
+         * @return the builder instance
+         */
+        Builder verticalOffset(double verticalOffset);
 
         /**
          * Sets if the bubble is affected by scaling
